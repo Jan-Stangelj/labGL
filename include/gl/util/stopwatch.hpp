@@ -4,19 +4,16 @@
 
 namespace gl {
 
-    class stopwatch {
-    public:
+class stopwatch {
+public:
+  stopwatch();
+  ~stopwatch() = default;
 
-        stopwatch();
-        ~stopwatch() = default;
+  void reset();
+  double get() const;
 
-        void reset();
-        double get() const;
+private:
+  std::chrono::high_resolution_clock::time_point m_start;
+};
 
-    private:
-
-        std::chrono::high_resolution_clock::time_point m_start;
-
-    };
-
-}
+} // namespace gl

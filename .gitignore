@@ -34,3 +34,4 @@ build/
 .*
 !.gitignore
 !.gitmodules
+!.clang-format

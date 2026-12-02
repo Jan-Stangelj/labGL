@@ -2,9 +2,9 @@
 
 namespace gl {
 
-    bool init(bool debug);
-    bool quit();
+bool init(bool debug);
+bool quit();
 
-    bool debugContextRequested();
+bool debugContextRequested();
 
-}
+} // namespace gl
