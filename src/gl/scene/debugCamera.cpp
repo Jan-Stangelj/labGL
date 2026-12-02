@@ -2,11 +2,9 @@
 
 #include "glm/ext.hpp"
 
-gl::debugCamera::debugCamera() {
-  m_matrixBuffer.create(sizeof(glm::mat4) * 2);
-}
+gl::debugCamera::debugCamera() { m_matrixBuffer.create(sizeof(glm::mat4) * 2); }
 
-gl::debugCamera::debugCamera(const debugCamera &other) {
+gl::debugCamera::debugCamera(const debugCamera& other) {
   fovY = other.fovY;
   aspectRatio = other.aspectRatio;
   nearPlane = other.nearPlane;
@@ -24,7 +22,7 @@ gl::debugCamera::debugCamera(const debugCamera &other) {
   m_matrixBuffer.create(sizeof(glm::mat4) * 2);
 }
 
-gl::debugCamera &gl::debugCamera::operator=(const debugCamera &other) {
+gl::debugCamera& gl::debugCamera::operator=(const debugCamera& other) {
   if (this != &other) {
     fovY = other.fovY;
     aspectRatio = other.aspectRatio;
@@ -52,33 +50,24 @@ void gl::debugCamera::updateDirection(float x, float y) {
   m_yaw += x;
   m_pitch += y;
 
-  if (m_pitch > 89.0f)
-    m_pitch = 89.0f;
-  if (m_pitch < -89.0f)
-    m_pitch = -89.0f;
+  if (m_pitch > 89.0f) m_pitch = 89.0f;
+  if (m_pitch < -89.0f) m_pitch = -89.0f;
 }
 
 void gl::debugCamera::updateOrigin(float deltaTime) {
-  const bool *keys = SDL_GetKeyboardState(nullptr);
+  const bool* keys = SDL_GetKeyboardState(nullptr);
 
   float velocity = speed * deltaTime;
 
-  if (keys[SDL_SCANCODE_W])
-    m_origin += m_front * velocity;
-  if (keys[SDL_SCANCODE_S])
-    m_origin -= m_front * velocity;
-  if (keys[SDL_SCANCODE_D])
-    m_origin += m_right * velocity;
-  if (keys[SDL_SCANCODE_A])
-    m_origin -= m_right * velocity;
-  if (keys[SDL_SCANCODE_E])
-    m_origin += m_up * velocity;
-  if (keys[SDL_SCANCODE_Q])
-    m_origin -= m_up * velocity;
+  if (keys[SDL_SCANCODE_W]) m_origin += m_front * velocity;
+  if (keys[SDL_SCANCODE_S]) m_origin -= m_front * velocity;
+  if (keys[SDL_SCANCODE_D]) m_origin += m_right * velocity;
+  if (keys[SDL_SCANCODE_A]) m_origin -= m_right * velocity;
+  if (keys[SDL_SCANCODE_E]) m_origin += m_up * velocity;
+  if (keys[SDL_SCANCODE_Q]) m_origin -= m_up * velocity;
 }
 
 void gl::debugCamera::apply(GLuint bindingPoint) {
-
   m_front.x = glm::cos(glm::radians(m_yaw)) * glm::cos(glm::radians(m_pitch));
   m_front.y = glm::sin(glm::radians(m_pitch));
   m_front.z = glm::sin(glm::radians(m_yaw)) * glm::cos(glm::radians(m_pitch));

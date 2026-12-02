@@ -1,8 +1,8 @@
 #include "gl/raii/sampler.hpp"
 
-#include "spdlog/spdlog.h"
-
 #include <algorithm>
+
+#include "spdlog/spdlog.h"
 
 gl::sampler::sampler() {
   glCreateSamplers(1, &m_id);
@@ -15,15 +15,13 @@ gl::sampler::sampler() {
   setFilter(ANISOTROPIC);
   setAnisotropy(16.0f);
 }
-gl::sampler::~sampler() {
-  glDeleteSamplers(1, &m_id);
-}
+gl::sampler::~sampler() { glDeleteSamplers(1, &m_id); }
 
-gl::sampler::sampler(sampler &&other) noexcept {
+gl::sampler::sampler(sampler&& other) noexcept {
   m_id = other.m_id;
   other.m_id = 0;
 }
-gl::sampler &gl::sampler::operator=(sampler &&other) noexcept {
+gl::sampler& gl::sampler::operator=(sampler&& other) noexcept {
   if (this != &other) {
     if (m_id != 0) {
       SPDLOG_TRACE("sampler move-assign discarded an existing sampler");

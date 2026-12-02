@@ -7,26 +7,23 @@
 #include "spdlog/spdlog.h"
 
 gl::shader::~shader() {
-  if (m_id)
-    glDeleteProgram(m_id);
+  if (m_id) glDeleteProgram(m_id);
 }
 
-gl::shader::shader(shader &&other) noexcept {
+gl::shader::shader(shader&& other) noexcept {
   m_id = other.m_id;
   other.m_id = 0;
 }
-gl::shader &gl::shader::operator=(shader &&other) noexcept {
+gl::shader& gl::shader::operator=(shader&& other) noexcept {
   if (this != &other) {
-    if (m_id)
-      glDeleteProgram(m_id);
+    if (m_id) glDeleteProgram(m_id);
     m_id = other.m_id;
     other.m_id = 0;
   }
   return *this;
 }
 
-bool gl::shader::loadFromFile(const char *vertexPath, const char *fragmentPath) {
-
+bool gl::shader::loadFromFile(const char* vertexPath, const char* fragmentPath) {
   std::string vertexCode;
   std::string fragmentCode;
 
@@ -37,7 +34,6 @@ bool gl::shader::loadFromFile(const char *vertexPath, const char *fragmentPath) 
   fShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
 
   try {
-
     vShaderFile.open(vertexPath);
     fShaderFile.open(fragmentPath);
 
@@ -52,16 +48,16 @@ bool gl::shader::loadFromFile(const char *vertexPath, const char *fragmentPath) 
     vertexCode = vShaderStream.str();
     fragmentCode = fShaderStream.str();
 
-  } catch (std::ifstream::failure &e) {
-
-    SPDLOG_ERROR("failed to read shader source: vertex=\"{}\", fragment=\"{}\": {}", vertexPath, fragmentPath, e.what());
+  } catch (std::ifstream::failure& e) {
+    SPDLOG_ERROR("failed to read shader source: vertex=\"{}\", fragment=\"{}\": {}", vertexPath, fragmentPath,
+                 e.what());
     return false;
   }
 
   return loadFromText(vertexCode.c_str(), fragmentCode.c_str());
 }
 
-bool gl::shader::loadFromText(const char *vertexCode, const char *fragmentCode) {
+bool gl::shader::loadFromText(const char* vertexCode, const char* fragmentCode) {
   if (vertexCode == nullptr || fragmentCode == nullptr) {
     SPDLOG_ERROR("shader::loadFromText: null source");
     return false;

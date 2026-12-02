@@ -1,18 +1,16 @@
 #include "gl/raii/texture.hpp"
 
-#include "stb/stb_image.h"
-
-#include "spdlog/spdlog.h"
-
 #include <array>
 #include <cmath>
 
+#include "spdlog/spdlog.h"
+#include "stb/stb_image.h"
+
 gl::texture2d::~texture2d() {
-  if (m_id != 0)
-    glDeleteTextures(1, &m_id);
+  if (m_id != 0) glDeleteTextures(1, &m_id);
 }
 
-gl::texture2d::texture2d(texture2d &&other) noexcept {
+gl::texture2d::texture2d(texture2d&& other) noexcept {
   m_id = other.m_id;
   m_width = other.m_width;
   m_height = other.m_height;
@@ -24,7 +22,7 @@ gl::texture2d::texture2d(texture2d &&other) noexcept {
   other.m_mips = 0;
 }
 
-gl::texture2d &gl::texture2d::operator=(texture2d &&other) noexcept {
+gl::texture2d& gl::texture2d::operator=(texture2d&& other) noexcept {
   if (this != &other) {
     if (m_id != 0) {
       SPDLOG_TRACE("texture2d move-assign discarded an existing texture");
@@ -63,8 +61,7 @@ bool gl::texture2d::create(GLsizei width, GLsizei height, GLenum internalFormat,
   }
 
   GLsizei mips = 1;
-  if (mipmapping)
-    mips = 1 + std::floor(std::log2(std::max(width, height)));
+  if (mipmapping) mips = 1 + std::floor(std::log2(std::max(width, height)));
 
   glTextureStorage2D(m_id, mips, internalFormat, width, height);
 
@@ -75,10 +72,10 @@ bool gl::texture2d::create(GLsizei width, GLsizei height, GLenum internalFormat,
   return true;
 }
 
-bool gl::texture2d::create(const char *file, GLenum internalFormat, bool mipmapping) {
+bool gl::texture2d::create(const char* file, GLenum internalFormat, bool mipmapping) {
   stbi_set_flip_vertically_on_load(true);
 
-  void *data = nullptr;
+  void* data = nullptr;
   bool hdr = stbi_is_hdr(file);
   GLenum dataType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
 
@@ -96,7 +93,7 @@ bool gl::texture2d::create(const char *file, GLenum internalFormat, bool mipmapp
   }
 
   if (data == nullptr) {
-    [[maybe_unused]] const char *reason = stbi_failure_reason();
+    [[maybe_unused]] const char* reason = stbi_failure_reason();
     SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file, reason != nullptr ? reason : "unknown");
     return false;
   }
@@ -116,7 +113,7 @@ bool gl::texture2d::create(const char *file, GLenum internalFormat, bool mipmapp
   return true;
 }
 
-bool gl::texture2d::loadData(GLenum dataFormat, GLenum dataType, const void *data) const {
+bool gl::texture2d::loadData(GLenum dataFormat, GLenum dataType, const void* data) const {
   if (m_id == 0) {
     SPDLOG_WARN("texture2d::loadData called without a texture");
     return false;

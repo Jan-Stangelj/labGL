@@ -1,10 +1,3 @@
-#include <filesystem>
-#include <optional>
-#include <vector>
-
-#include "fastgltf/core.hpp"
-#include "fastgltf/parser.hpp"
-#include "fastgltf/tools.hpp"
 #include "gl/platform/init.hpp"
 #include "gl/platform/window.hpp"
 #include "gl/raii/buffer.hpp"
@@ -13,9 +6,21 @@
 #include "gl/raii/texture.hpp"
 #include "gl/scene/debugCamera.hpp"
 #include "gl/util/stopwatch.hpp"
+
 #include "glm/ext.hpp"
 #include "glm/glm.hpp"
+
+#include "fastgltf/core.hpp"
+#include "fastgltf/parser.hpp"
+#include "fastgltf/tools.hpp"
+
 #include "spdlog/spdlog.h"
+
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+
 
 struct vertex {
   glm::vec3 position;
@@ -81,7 +86,7 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
             sm.vertices.push_back({{p.x(), p.y(), p.z()}, {0.0f, 0.0f}});
           });
 
-	  // Load the UV's
+          // Load the UV's
           auto uv = primitive.findAttribute("TEXCOORD_0");
           if (uv != primitive.attributes.end()) {
             const fastgltf::Accessor& uvAccessor = asset->accessors[uv->accessorIndex];
@@ -92,7 +97,7 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
               uvIndex++;
             });
           }
-	  
+
           // Try to get the mesh indices, if not present they are generated manually (1, 2, 3, 4, 5, ...)
           if (primitive.indicesAccessor.has_value()) {
             const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];

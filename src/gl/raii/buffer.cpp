@@ -3,11 +3,10 @@
 #include "spdlog/spdlog.h"
 
 gl::buffer::~buffer() {
-  if (m_id != 0)
-    glDeleteBuffers(1, &m_id);
+  if (m_id != 0) glDeleteBuffers(1, &m_id);
 }
 
-gl::buffer::buffer(buffer &&other) noexcept {
+gl::buffer::buffer(buffer&& other) noexcept {
   m_id = other.m_id;
   m_size = other.m_size;
 
@@ -15,7 +14,7 @@ gl::buffer::buffer(buffer &&other) noexcept {
   other.m_size = 0;
 }
 
-gl::buffer &gl::buffer::operator=(buffer &&other) noexcept {
+gl::buffer& gl::buffer::operator=(buffer&& other) noexcept {
   if (this != &other) {
     if (m_id != 0) {
       SPDLOG_TRACE("buffer move-assign discarded an existing buffer");
@@ -30,7 +29,7 @@ gl::buffer &gl::buffer::operator=(buffer &&other) noexcept {
   return *this;
 }
 
-bool gl::buffer::create(GLsizeiptr size, const void *data) {
+bool gl::buffer::create(GLsizeiptr size, const void* data) {
   if (size == 0) {
     SPDLOG_ERROR("buffer::create: size must be greater than 0");
     return false;
@@ -56,7 +55,7 @@ bool gl::buffer::create(GLsizeiptr size, const void *data) {
   return true;
 }
 
-bool gl::buffer::write(GLintptr offset, GLsizeiptr size, const void *data) const {
+bool gl::buffer::write(GLintptr offset, GLsizeiptr size, const void* data) const {
   if (m_id == 0) {
     SPDLOG_WARN("buffer::write called without a buffer");
     return false;

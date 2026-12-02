@@ -1,20 +1,18 @@
 #pragma once
 
-#include "gl/raii/buffer.hpp"
-
 #include "SDL3/SDL.h"
-
+#include "gl/raii/buffer.hpp"
 #include "glm/glm.hpp"
 
 namespace gl {
 
 class debugCamera {
-public:
+ public:
   debugCamera();
   ~debugCamera() = default;
 
-  debugCamera(const debugCamera &other);
-  debugCamera &operator=(const debugCamera &other);
+  debugCamera(const debugCamera& other);
+  debugCamera& operator=(const debugCamera& other);
 
   void updateDirection(float x, float y);
   void updateOrigin(float deltaTime);
@@ -29,7 +27,7 @@ public:
   float speed = 1.0f;
   float sensitivity = 1.0f;
 
-private:
+ private:
   buffer m_matrixBuffer;
 
   glm::vec3 m_origin = glm::vec3(0.0f, 0.0f, 1.0f);
@@ -42,4 +40,4 @@ private:
   float m_pitch = 0.0f;
 };
 
-} // namespace gl
+}  // namespace gl

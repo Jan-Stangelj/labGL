@@ -5,15 +5,15 @@
 namespace gl {
 
 class stopwatch {
-public:
+ public:
   stopwatch();
   ~stopwatch() = default;
 
   void reset();
   double get() const;
 
-private:
+ private:
   std::chrono::high_resolution_clock::time_point m_start;
 };
 
-} // namespace gl
+}  // namespace gl

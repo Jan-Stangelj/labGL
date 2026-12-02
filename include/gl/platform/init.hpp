@@ -7,4 +7,4 @@ bool quit();
 
 bool debugContextRequested();
 
-} // namespace gl
+}  // namespace gl

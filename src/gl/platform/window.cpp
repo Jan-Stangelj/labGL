@@ -1,47 +1,40 @@
 #include "gl/platform/window.hpp"
-#include "gl/platform/init.hpp"
-
-#include "glad/glad.h"
-
-#include "spdlog/spdlog.h"
 
 #include <string>
 
+#include "gl/platform/init.hpp"
+#include "glad/glad.h"
+#include "spdlog/spdlog.h"
+
 namespace {
-void APIENTRY glDebugOutput(GLenum source, GLenum type, unsigned int id, GLenum severity, GLsizei length, const char *message, const void *userParam);
+void APIENTRY glDebugOutput(GLenum source, GLenum type, unsigned int id, GLenum severity, GLsizei length,
+                            const char* message, const void* userParam);
 
 [[maybe_unused]] std::string glString(GLenum name);
-const char *debugSourceName(GLenum source);
-const char *debugTypeName(GLenum type);
+const char* debugSourceName(GLenum source);
+const char* debugTypeName(GLenum type);
 spdlog::level::level_enum debugLevel(GLenum severity);
-} // namespace
+}  // namespace
 
 void gl::window::destroy() {
-  if (m_window == nullptr && m_context == nullptr && m_emptyVAO == 0)
-    return;
+  if (m_window == nullptr && m_context == nullptr && m_emptyVAO == 0) return;
 
   SPDLOG_TRACE("destroying window, GL context and empty VAO");
 
-  if (m_window != nullptr && m_context != nullptr)
-    select();
+  if (m_window != nullptr && m_context != nullptr) select();
 
-  if (m_emptyVAO != 0)
-    glDeleteVertexArrays(1, &m_emptyVAO);
-  if (m_context != nullptr)
-    SDL_GL_DestroyContext(m_context);
-  if (m_window != nullptr)
-    SDL_DestroyWindow(m_window);
+  if (m_emptyVAO != 0) glDeleteVertexArrays(1, &m_emptyVAO);
+  if (m_context != nullptr) SDL_GL_DestroyContext(m_context);
+  if (m_window != nullptr) SDL_DestroyWindow(m_window);
 
   m_emptyVAO = 0;
   m_context = nullptr;
   m_window = nullptr;
 }
 
-gl::window::~window() {
-  destroy();
-}
+gl::window::~window() { destroy(); }
 
-gl::window::window(window &&other) noexcept {
+gl::window::window(window&& other) noexcept {
   m_window = other.m_window;
   m_context = other.m_context;
   m_emptyVAO = other.m_emptyVAO;
@@ -51,7 +44,7 @@ gl::window::window(window &&other) noexcept {
   other.m_emptyVAO = 0;
 }
 
-gl::window &gl::window::operator=(window &&other) noexcept {
+gl::window& gl::window::operator=(window&& other) noexcept {
   if (this != &other) {
     destroy();
 
@@ -66,7 +59,7 @@ gl::window &gl::window::operator=(window &&other) noexcept {
   return *this;
 }
 
-bool gl::window::create(unsigned int width, unsigned int height, const char *title) {
+bool gl::window::create(unsigned int width, unsigned int height, const char* title) {
   destroy();
 
   m_window = SDL_CreateWindow(title, width, height, SDL_WINDOW_OPENGL);
@@ -166,81 +159,80 @@ bool gl::window::captureMouse(bool capture) const {
 namespace {
 
 [[maybe_unused]] std::string glString(GLenum name) {
-  const auto *value = glGetString(name);
-  return value != nullptr ? std::string(reinterpret_cast<const char *>(value)) : std::string("(unknown)");
+  const auto* value = glGetString(name);
+  return value != nullptr ? std::string(reinterpret_cast<const char*>(value)) : std::string("(unknown)");
 }
 
-const char *debugSourceName(GLenum source) {
+const char* debugSourceName(GLenum source) {
   switch (source) {
-  case GL_DEBUG_SOURCE_API:
-    return "API";
-  case GL_DEBUG_SOURCE_WINDOW_SYSTEM:
-    return "window system";
-  case GL_DEBUG_SOURCE_SHADER_COMPILER:
-    return "shader compiler";
-  case GL_DEBUG_SOURCE_THIRD_PARTY:
-    return "third party";
-  case GL_DEBUG_SOURCE_APPLICATION:
-    return "application";
-  case GL_DEBUG_SOURCE_OTHER:
-    return "other";
-  default:
-    return "unknown";
+    case GL_DEBUG_SOURCE_API:
+      return "API";
+    case GL_DEBUG_SOURCE_WINDOW_SYSTEM:
+      return "window system";
+    case GL_DEBUG_SOURCE_SHADER_COMPILER:
+      return "shader compiler";
+    case GL_DEBUG_SOURCE_THIRD_PARTY:
+      return "third party";
+    case GL_DEBUG_SOURCE_APPLICATION:
+      return "application";
+    case GL_DEBUG_SOURCE_OTHER:
+      return "other";
+    default:
+      return "unknown";
   }
 }
 
-const char *debugTypeName(GLenum type) {
+const char* debugTypeName(GLenum type) {
   switch (type) {
-  case GL_DEBUG_TYPE_ERROR:
-    return "error";
-  case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR:
-    return "deprecated behaviour";
-  case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:
-    return "undefined behaviour";
-  case GL_DEBUG_TYPE_PORTABILITY:
-    return "portability";
-  case GL_DEBUG_TYPE_PERFORMANCE:
-    return "performance";
-  case GL_DEBUG_TYPE_MARKER:
-    return "marker";
-  case GL_DEBUG_TYPE_PUSH_GROUP:
-    return "push group";
-  case GL_DEBUG_TYPE_POP_GROUP:
-    return "pop group";
-  case GL_DEBUG_TYPE_OTHER:
-    return "other";
-  default:
-    return "unknown";
+    case GL_DEBUG_TYPE_ERROR:
+      return "error";
+    case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR:
+      return "deprecated behaviour";
+    case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:
+      return "undefined behaviour";
+    case GL_DEBUG_TYPE_PORTABILITY:
+      return "portability";
+    case GL_DEBUG_TYPE_PERFORMANCE:
+      return "performance";
+    case GL_DEBUG_TYPE_MARKER:
+      return "marker";
+    case GL_DEBUG_TYPE_PUSH_GROUP:
+      return "push group";
+    case GL_DEBUG_TYPE_POP_GROUP:
+      return "pop group";
+    case GL_DEBUG_TYPE_OTHER:
+      return "other";
+    default:
+      return "unknown";
   }
 }
 
 spdlog::level::level_enum debugLevel(GLenum severity) {
   switch (severity) {
-  case GL_DEBUG_SEVERITY_HIGH:
-    return spdlog::level::err;
-  case GL_DEBUG_SEVERITY_MEDIUM:
-    return spdlog::level::warn;
-  case GL_DEBUG_SEVERITY_LOW:
-    return spdlog::level::warn;
-  case GL_DEBUG_SEVERITY_NOTIFICATION:
-    return spdlog::level::debug;
-  default:
-    return spdlog::level::debug;
+    case GL_DEBUG_SEVERITY_HIGH:
+      return spdlog::level::err;
+    case GL_DEBUG_SEVERITY_MEDIUM:
+      return spdlog::level::warn;
+    case GL_DEBUG_SEVERITY_LOW:
+      return spdlog::level::warn;
+    case GL_DEBUG_SEVERITY_NOTIFICATION:
+      return spdlog::level::debug;
+    default:
+      return spdlog::level::debug;
   }
 }
 
-void APIENTRY glDebugOutput(GLenum source, GLenum type, unsigned int id, GLenum severity, GLsizei length, const char *message, const void *userParam) {
-
+void APIENTRY glDebugOutput(GLenum source, GLenum type, unsigned int id, GLenum severity, GLsizei length,
+                            const char* message, const void* userParam) {
   // Prevent unused warnings
   (void)length;
   (void)userParam;
 
   // NVIDIA specific chatter: buffer memory hints, shader info, recompile notices, texture state warnings.
-  if (id == 131169 || id == 131185 || id == 131218 || id == 131204)
-    return;
+  if (id == 131169 || id == 131185 || id == 131218 || id == 131204) return;
 
-  SPDLOG_LOGGER_CALL(spdlog::default_logger_raw(), debugLevel(severity), "[GL {}] {} (id {}): {}",
-                     debugTypeName(type), debugSourceName(source), id, message);
+  SPDLOG_LOGGER_CALL(spdlog::default_logger_raw(), debugLevel(severity), "[GL {}] {} (id {}): {}", debugTypeName(type),
+                     debugSourceName(source), id, message);
 }
 
-} // namespace
+}  // namespace

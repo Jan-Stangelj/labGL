@@ -10,22 +10,18 @@ enum samplerWrap : GLenum {
   MIRRORED_REPEAT = GL_MIRRORED_REPEAT
 };
 
-enum samplerFilter {
-  BILINEAR,
-  TRILINEAR,
-  ANISOTROPIC
-};
+enum samplerFilter { BILINEAR, TRILINEAR, ANISOTROPIC };
 
 class sampler {
-public:
+ public:
   sampler();
   ~sampler();
 
-  sampler(const sampler &) = delete;
-  sampler &operator=(const sampler &) = delete;
+  sampler(const sampler&) = delete;
+  sampler& operator=(const sampler&) = delete;
 
-  sampler(sampler &&other) noexcept;
-  sampler &operator=(sampler &&other) noexcept;
+  sampler(sampler&& other) noexcept;
+  sampler& operator=(sampler&& other) noexcept;
 
   bool bind(GLuint bindingPoint) const;
 
@@ -33,8 +29,8 @@ public:
   void setFilter(samplerFilter filter);
   void setAnisotropy(GLfloat level);
 
-private:
+ private:
   GLuint m_id = 0;
 };
 
-} // namespace gl
+}  // namespace gl
