@@ -72,19 +72,19 @@ bool gl::texture2d::create(GLsizei width, GLsizei height, GLenum internalFormat,
   return true;
 }
 
-bool gl::texture2d::create(const char* file, GLenum internalFormat, bool mipmapping) {
+bool gl::texture2d::createFromImage(const std::filesystem::path& file, GLenum internalFormat, bool mipmapping) {
   stbi_set_flip_vertically_on_load(true);
 
   void* data = nullptr;
-  bool hdr = stbi_is_hdr(file);
+  bool hdr = stbi_is_hdr(file.c_str());
   GLenum dataType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
 
   int w, h, n;
   w = h = n = 0;
   if (hdr)
-    data = stbi_loadf(file, &w, &h, &n, 0);
+    data = stbi_loadf(file.c_str(), &w, &h, &n, 0);
   else
-    data = stbi_load(file, &w, &h, &n, 0);
+    data = stbi_load(file.c_str(), &w, &h, &n, 0);
 
   if (n < 1 || n > 4) {
     SPDLOG_ERROR("unsupported channel count {}", n);
@@ -94,7 +94,49 @@ bool gl::texture2d::create(const char* file, GLenum internalFormat, bool mipmapp
 
   if (data == nullptr) {
     [[maybe_unused]] const char* reason = stbi_failure_reason();
-    SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file, reason != nullptr ? reason : "unknown");
+    SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file.string(), reason != nullptr ? reason : "unknown");
+    return false;
+  }
+
+  if (create(w, h, internalFormat, mipmapping) == false) {
+    stbi_image_free(data);
+    return false;
+  }
+
+  std::array<GLenum, 5> dataFormatLUT = {GL_RGBA, GL_R, GL_RG, GL_RGB, GL_RGBA};
+  if (loadData(dataFormatLUT.at(n), dataType, data) == false) {
+    stbi_image_free(data);
+    return false;
+  }
+
+  stbi_image_free(data);
+  return true;
+}
+
+bool gl::texture2d::createFromImageBytes(const unsigned char* file, int length, GLenum internalFormat,
+                                         bool mipmapping) {
+  stbi_set_flip_vertically_on_load(true);
+
+  void* data = nullptr;
+  bool hdr = stbi_is_hdr_from_memory(file, length);
+  GLenum dataType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
+
+  int w, h, n;
+  w = h = n = 0;
+  if (hdr)
+    data = stbi_loadf_from_memory(file, length, &w, &h, &n, 0);
+  else
+    data = stbi_load_from_memory(file, length, &w, &h, &n, 0);
+
+  if (n < 1 || n > 4) {
+    SPDLOG_ERROR("unsupported channel count {}", n);
+    stbi_image_free(data);
+    return false;
+  }
+
+  if (data == nullptr) {
+    [[maybe_unused]] const char* reason = stbi_failure_reason();
+    SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file.string(), reason != nullptr ? reason : "unknown");
     return false;
   }
 

@@ -1,3 +1,10 @@
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+#include "fastgltf/core.hpp"
+#include "fastgltf/parser.hpp"
+#include "fastgltf/tools.hpp"
 #include "gl/platform/init.hpp"
 #include "gl/platform/window.hpp"
 #include "gl/raii/buffer.hpp"
@@ -6,21 +13,10 @@
 #include "gl/raii/texture.hpp"
 #include "gl/scene/debugCamera.hpp"
 #include "gl/util/stopwatch.hpp"
-
 #include "glm/ext.hpp"
 #include "glm/glm.hpp"
-
-#include "fastgltf/core.hpp"
-#include "fastgltf/parser.hpp"
-#include "fastgltf/tools.hpp"
-
 #include "spdlog/spdlog.h"
-
-#include <filesystem>
-#include <optional>
-#include <vector>
-
-
+#include "stb/stb_image.h"
 
 struct vertex {
   glm::vec3 position;

@@ -1,7 +1,8 @@
 #pragma once
 
-#include "glad/glad.h"
+#include <filesystem>
 
+#include "glad/glad.h"
 namespace gl {
 
 class texture2d {
@@ -16,7 +17,8 @@ class texture2d {
   texture2d& operator=(texture2d&& other) noexcept;
 
   bool create(GLsizei width, GLsizei height, GLenum internalFormat, bool mipmapping);
-  bool create(const char* file, GLenum internalFormat, bool mipmapping);
+  bool createFromImage(const std::filesystem::path& file, GLenum internalFormat, bool mipmapping);
+  bool createFromImageBytes(const unsigned char* file, int length, GLenum internalFormat, bool mipmapping);
 
   bool loadData(GLenum dataFormat, GLenum dataType, const void* data) const;
 
