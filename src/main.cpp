@@ -17,8 +17,13 @@
 #include "glm/glm.hpp"
 #include "spdlog/spdlog.h"
 
+struct vertex {
+  glm::vec3 position;
+  glm::vec2 uv;
+};
+
 struct submesh {
-  std::vector<glm::vec3> vertices;
+  std::vector<vertex> vertices;
   std::vector<uint32_t> indices;
   gl::buffer vertexBuffer;
   gl::buffer indexBuffer;
@@ -73,9 +78,21 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
 
           // Get the vertex position data
           fastgltf::iterateAccessor<fastgltf::math::fvec3>(asset.get(), positionAccessor, [&](fastgltf::math::fvec3 p) {
-            sm.vertices.emplace_back(p.x(), p.y(), p.z());
+            sm.vertices.push_back({{p.x(), p.y(), p.z()}, {0.0f, 0.0f}});
           });
 
+	  // Load the UV's
+          auto uv = primitive.findAttribute("TEXCOORD_0");
+          if (uv != primitive.attributes.end()) {
+            const fastgltf::Accessor& uvAccessor = asset->accessors[uv->accessorIndex];
+
+            std::size_t uvIndex = 0;
+            fastgltf::iterateAccessor<fastgltf::math::fvec2>(asset.get(), uvAccessor, [&](fastgltf::math::fvec2 t) {
+              if (uvIndex < sm.vertices.size()) sm.vertices[uvIndex].uv = glm::vec2(t.x(), t.y());
+              uvIndex++;
+            });
+          }
+	  
           // Try to get the mesh indices, if not present they are generated manually (1, 2, 3, 4, 5, ...)
           if (primitive.indicesAccessor.has_value()) {
             const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];
@@ -88,7 +105,7 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
           }
 
           // Finally upload the data to the gpu and append the submesh to the vector
-          sm.vertexBuffer.create(sm.vertices.size() * sizeof(glm::vec3), sm.vertices.data());
+          sm.vertexBuffer.create(sm.vertices.size() * sizeof(vertex), sm.vertices.data());
           sm.indexBuffer.create(sm.indices.size() * sizeof(std::uint32_t), sm.indices.data());
 
           meshes.push_back(std::move(sm));
