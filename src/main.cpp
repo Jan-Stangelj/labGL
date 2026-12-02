@@ -1,4 +1,5 @@
-#include <iostream>
+#include <filesystem>
+#include <optional>
 #include <vector>
 
 #include "fastgltf/core.hpp"
@@ -24,6 +25,78 @@ struct submesh {
   glm::mat4 transform;
 };
 
+std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model) {
+  std::vector<submesh> meshes;
+
+  fastgltf::Parser parser;
+
+  auto data = fastgltf::GltfDataBuffer::FromPath(model);
+  if (data.error() != fastgltf::Error::None) {
+    SPDLOG_WARN("failed to read glTF file");
+    return meshes;
+  }
+
+  auto asset = parser.loadGltf(data.get(), model.parent_path(), fastgltf::Options::None);
+  if (asset.error() != fastgltf::Error::None) SPDLOG_WARN("failed to parse glTF file");
+
+  if (asset->scenes.empty()) SPDLOG_WARN("glTF file has no scenes");
+
+  const std::size_t sceneIndex = asset->defaultScene.value_or(0);
+
+  // Iterate throuh all the nodes in the default scene
+  fastgltf::iterateSceneNodes(
+      *asset, sceneIndex, fastgltf::math::fmat4x4(), [&](fastgltf::Node& node, fastgltf::math::fmat4x4) {
+        if (!node.meshIndex.has_value()) return;
+
+        // Get the mesh in the node
+        const fastgltf::Mesh& mesh = asset->meshes[*node.meshIndex];
+
+        // Get the local transform of the node
+        const fastgltf::math::fmat4x4 localTransform = fastgltf::getTransformMatrix(node);
+        glm::mat4 glmTransform(1.0);
+        for (int column = 0; column < 4; column++) {
+          for (int row = 0; row < 4; row++) {
+            glmTransform[column][row] = static_cast<float>(localTransform[column][row]);
+          }
+        }
+
+        // Iterate throuh all the primitives in teh mesh
+        for (const fastgltf::Primitive& primitive : mesh.primitives) {
+          // Get the vertex position accessor
+          auto position = primitive.findAttribute("POSITION");
+          if (position == primitive.attributes.end()) continue;
+          const fastgltf::Accessor& positionAccessor = asset->accessors[position->accessorIndex];
+
+          submesh sm;
+          sm.transform = glmTransform;
+          sm.vertices.reserve(positionAccessor.count);
+
+          // Get the vertex position data
+          fastgltf::iterateAccessor<fastgltf::math::fvec3>(asset.get(), positionAccessor, [&](fastgltf::math::fvec3 p) {
+            sm.vertices.emplace_back(p.x(), p.y(), p.z());
+          });
+
+          // Try to get the mesh indices, if not present they are generated manually (1, 2, 3, 4, 5, ...)
+          if (primitive.indicesAccessor.has_value()) {
+            const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];
+            sm.indices.reserve(indexAccessor.count);
+            fastgltf::iterateAccessor<std::uint32_t>(asset.get(), indexAccessor,
+                                                     [&](std::uint32_t index) { sm.indices.push_back(index); });
+          } else {
+            sm.indices.reserve(sm.vertices.size());
+            for (std::uint32_t i = 0; i < sm.vertices.size(); i++) sm.indices.push_back(i);
+          }
+
+          // Finally upload the data to the gpu and append the submesh to the vector
+          sm.vertexBuffer.create(sm.vertices.size() * sizeof(glm::vec3), sm.vertices.data());
+          sm.indexBuffer.create(sm.indices.size() * sizeof(std::uint32_t), sm.indices.data());
+
+          meshes.push_back(std::move(sm));
+        }
+      });
+  return meshes;
+}
+
 int main(void) {
   gl::init(true);
 
@@ -39,74 +112,7 @@ int main(void) {
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
 
-    std::vector<submesh> meshes;
-
-    // Model loading begin
-
-    fastgltf::Parser parser;
-
-    auto data = fastgltf::GltfDataBuffer::FromPath("assets/models/DamagedHelmet.glb");
-    if (data.error() != fastgltf::Error::None) SPDLOG_WARN("failed to read glTF file");
-
-    auto asset = parser.loadGltf(data.get(), "assets/models/", fastgltf::Options::None);
-    if (asset.error() != fastgltf::Error::None) SPDLOG_WARN("failed to parse glTF file");
-
-    if (asset->scenes.empty()) SPDLOG_WARN("glTF file has no scenes");
-
-    const std::size_t sceneIndex = asset->defaultScene.value_or(0);
-
-    // Iterate throuh all the nodes in the default scene
-    fastgltf::iterateSceneNodes(
-        *asset, sceneIndex, fastgltf::math::fmat4x4(), [&](fastgltf::Node& node, fastgltf::math::fmat4x4) {
-          if (!node.meshIndex.has_value()) return;
-
-          // Get the mesh in the node
-          const fastgltf::Mesh& mesh = asset->meshes[*node.meshIndex];
-
-          // Get the local transform of the node
-          const fastgltf::math::fmat4x4 localTransform = fastgltf::getTransformMatrix(node);
-          glm::mat4 glmTransform(1.0);
-          for (int column = 0; column < 4; column++) {
-            for (int row = 0; row < 4; row++) {
-              glmTransform[column][row] = static_cast<float>(localTransform[column][row]);
-            }
-          }
-
-          // Iterate throuh all the primitives in teh mesh
-          for (const fastgltf::Primitive& primitive : mesh.primitives) {
-            // Get the vertex position accessor
-            auto position = primitive.findAttribute("POSITION");
-            if (position == primitive.attributes.end()) continue;
-            const fastgltf::Accessor& positionAccessor = asset->accessors[position->accessorIndex];
-
-            submesh sm;
-            sm.transform = glmTransform;
-            sm.vertices.reserve(positionAccessor.count);
-
-            // Get the vertex position data
-            fastgltf::iterateAccessor<fastgltf::math::fvec3>(
-                asset.get(), positionAccessor,
-                [&](fastgltf::math::fvec3 p) { sm.vertices.emplace_back(p.x(), p.y(), p.z()); });
-
-            // Try to get the mesh indices, if not present they are generated manually (1, 2, 3, 4, 5, ...)
-            if (primitive.indicesAccessor.has_value()) {
-              const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];
-              sm.indices.reserve(indexAccessor.count);
-              fastgltf::iterateAccessor<std::uint32_t>(asset.get(), indexAccessor,
-                                                       [&](std::uint32_t index) { sm.indices.push_back(index); });
-            } else {
-              sm.indices.reserve(sm.vertices.size());
-              for (std::uint32_t i = 0; i < sm.vertices.size(); i++) sm.indices.push_back(i);
-            }
-
-            // Finally upload the data to the gpu and append the submesh to the vector
-            sm.vertexBuffer.create(sm.vertices.size() * sizeof(glm::vec3), sm.vertices.data());
-            sm.indexBuffer.create(sm.indices.size() * sizeof(std::uint32_t), sm.indices.data());
-
-            meshes.push_back(std::move(sm));
-          }
-        });
-    // Model loading end
+    std::vector<submesh> meshes = loadModel("assets/models/DamagedHelmet.glb").value();
 
     glm::mat4 modelMatrix(1.0f);
     gl::buffer modelMatrixBuffer;
