@@ -136,7 +136,7 @@ bool gl::texture2d::createFromImageBytes(const unsigned char* file, int length, 
 
   if (data == nullptr) {
     [[maybe_unused]] const char* reason = stbi_failure_reason();
-    SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file.string(), reason != nullptr ? reason : "unknown");
+    SPDLOG_ERROR("stbi_load failed for image created from bytes: {}", reason != nullptr ? reason : "unknown");
     return false;
   }
 
