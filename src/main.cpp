@@ -3,7 +3,6 @@
 #include <vector>
 
 #include "fastgltf/core.hpp"
-#include "fastgltf/parser.hpp"
 #include "fastgltf/tools.hpp"
 #include "gl/platform/init.hpp"
 #include "gl/platform/window.hpp"
@@ -38,16 +37,25 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
 
   auto data = fastgltf::GltfDataBuffer::FromPath(model);
   if (data.error() != fastgltf::Error::None) {
-    SPDLOG_WARN("failed to read glTF file");
-    return meshes;
+    SPDLOG_WARN("failed to read glTF file located at {}, aborting", model.string());
+    return std::nullopt;
   }
 
   auto asset = parser.loadGltf(data.get(), model.parent_path(), fastgltf::Options::None);
-  if (asset.error() != fastgltf::Error::None) SPDLOG_WARN("failed to parse glTF file");
+  if (asset.error() != fastgltf::Error::None) {
+    SPDLOG_WARN("failed to parse glTF file located at {}, aborting", model.string());
+    return std::nullopt;
+  }
 
-  if (asset->scenes.empty()) SPDLOG_WARN("glTF file has no scenes");
-
+  if (asset->scenes.empty()) {
+    SPDLOG_WARN("{} glTF file contains no scenes, aborting", model.string());
+    return std::nullopt;
+  }
   const std::size_t sceneIndex = asset->defaultScene.value_or(0);
+  if (sceneIndex >= asset->scenes.size()) {
+    SPDLOG_WARN("default scene index is invalid for glTF file located at {}, aborting", model.string());
+    return std::nullopt;
+  }
 
   // Iterate throuh all the nodes in the default scene
   fastgltf::iterateSceneNodes(
@@ -62,6 +70,11 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
 
         // Iterate throuh all the primitives in teh mesh
         for (const fastgltf::Primitive& primitive : mesh.primitives) {
+	  if (primitive.type != fastgltf::PrimitiveType::Triangles) {
+	    SPDLOG_WARN("glTF mesh located at {} contains unsupported primitive type, skipping primitive", model.string());
+	    continue;
+	  }
+
           // Get the vertex position accessor
           auto position = primitive.findAttribute("POSITION");
           if (position == primitive.attributes.end()) continue;

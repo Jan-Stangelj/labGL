@@ -72,7 +72,7 @@ bool gl::texture2d::create(GLsizei width, GLsizei height, GLenum internalFormat,
   return true;
 }
 
-bool gl::texture2d::createFromImage(const std::filesystem::path& file, GLenum internalFormat, bool mipmapping) {
+bool gl::texture2d::createFromFile(const std::filesystem::path& file, GLenum internalFormat, bool mipmapping) {
   stbi_set_flip_vertically_on_load(true);
 
   void* data = nullptr;
@@ -113,7 +113,7 @@ bool gl::texture2d::createFromImage(const std::filesystem::path& file, GLenum in
   return true;
 }
 
-bool gl::texture2d::createFromImageBytes(const unsigned char* file, int length, GLenum internalFormat,
+bool gl::texture2d::createFromFileBytes(const unsigned char* file, int length, GLenum internalFormat,
                                          bool mipmapping) {
   stbi_set_flip_vertically_on_load(true);
 
