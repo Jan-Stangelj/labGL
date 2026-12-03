@@ -126,7 +126,7 @@ int main(void) {
 
     gl::stopwatch modelLoadingTime;
     std::vector<submesh> meshes = loadModel("assets/models/DamagedHelmet.glb").value();
-    SPDLOG_INFO("Model loading took {}s", modelLoadingTime.get());
+    SPDLOG_INFO("loading {} submeshes took {}s", meshes.size(), modelLoadingTime.get());
 
     glm::mat4 modelMatrix(1.0f);
     gl::buffer modelMatrixBuffer;
