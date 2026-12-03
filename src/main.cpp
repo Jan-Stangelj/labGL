@@ -23,12 +23,17 @@ struct vertex {
 };
 
 struct submesh {
-  std::vector<vertex> vertices;
-  std::vector<uint32_t> indices;
   gl::buffer vertexBuffer;
   gl::buffer indexBuffer;
-  glm::mat4 transform;
+  std::uint32_t numIndices = 0;
+
+  std::optional<gl::texture2d> albedo;
+  std::optional<gl::sampler> sampler;
+
+  glm::mat4 transform = glm::mat4(1.0f);
 };
+
+
 
 std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model) {
   std::vector<submesh> meshes;
@@ -41,7 +46,7 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
     return std::nullopt;
   }
 
-  auto asset = parser.loadGltf(data.get(), model.parent_path(), fastgltf::Options::None);
+  auto asset = parser.loadGltf(data.get(), model.parent_path(), fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages);
   if (asset.error() != fastgltf::Error::None) {
     SPDLOG_WARN("failed to parse glTF file located at {}, aborting", model.string());
     return std::nullopt;
@@ -82,11 +87,13 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
 
           submesh sm;
           sm.transform = glmTransform;
-          sm.vertices.reserve(positionAccessor.count);
+
+	  std::vector<vertex> vertices;
+          vertices.reserve(positionAccessor.count);
 
           // Get the vertex position data
           fastgltf::iterateAccessor<fastgltf::math::fvec3>(asset.get(), positionAccessor, [&](fastgltf::math::fvec3 p) {
-            sm.vertices.push_back({{p.x(), p.y(), p.z()}, {0.0f, 0.0f}});
+            vertices.push_back({{p.x(), p.y(), p.z()}, {0.0f, 0.0f}});
           });
 
           // Load the UV's
@@ -96,25 +103,29 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
 
             std::size_t uvIndex = 0;
             fastgltf::iterateAccessor<fastgltf::math::fvec2>(asset.get(), uvAccessor, [&](fastgltf::math::fvec2 t) {
-              if (uvIndex < sm.vertices.size()) sm.vertices[uvIndex].uv = glm::vec2(t.x(), t.y());
+              if (uvIndex < vertices.size()) vertices[uvIndex].uv = glm::vec2(t.x(), t.y());
               uvIndex++;
             });
           }
 
+	  std::vector<std::uint32_t> indices;
+
           // Try to get the mesh indices, if not present they are generated manually (1, 2, 3, 4, 5, ...)
           if (primitive.indicesAccessor.has_value()) {
             const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];
-            sm.indices.reserve(indexAccessor.count);
+            indices.reserve(indexAccessor.count);
+	    sm.numIndices = indexAccessor.count;
             fastgltf::iterateAccessor<std::uint32_t>(asset.get(), indexAccessor,
-                                                     [&](std::uint32_t index) { sm.indices.push_back(index); });
+                                                     [&](std::uint32_t index) { indices.push_back(index); });
           } else {
-            sm.indices.reserve(sm.vertices.size());
-            for (std::uint32_t i = 0; i < sm.vertices.size(); i++) sm.indices.push_back(i);
+            indices.reserve(vertices.size());
+	    sm.numIndices = vertices.size();
+            for (std::uint32_t i = 0; i < vertices.size(); i++) indices.push_back(i);
           }
 
           // Finally upload the data to the gpu and append the submesh to the vector
-          sm.vertexBuffer.create(sm.vertices.size() * sizeof(vertex), sm.vertices.data());
-          sm.indexBuffer.create(sm.indices.size() * sizeof(std::uint32_t), sm.indices.data());
+          sm.vertexBuffer.create(vertices.size() * sizeof(vertex), vertices.data());
+          sm.indexBuffer.create(indices.size() * sizeof(std::uint32_t), indices.data());
 
           meshes.push_back(std::move(sm));
         }
@@ -184,6 +195,8 @@ int main(void) {
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
       for (submesh& sm : meshes) {
+	simpleShader.use();
+
         sm.vertexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 0);
         sm.indexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 1);
 
@@ -191,11 +204,8 @@ int main(void) {
         modelMatrixBuffer.write(0, sizeof(glm::mat4), &localTransform);
         modelMatrixBuffer.bind(gl::bufferTarget::UNIFORM_BUFFER, 1);
 
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(sm.indices.size()));
+        glDrawArrays(GL_TRIANGLES, 0, sm.numIndices);
       }
-      simpleShader.use();
-
-      // glDrawArrays(GL_TRIANGLES, 0, indexCount);
 
       window.swapBuffers();
     }
