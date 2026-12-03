@@ -51,20 +51,14 @@ std::optional<std::vector<submesh>> loadModel(const std::filesystem::path& model
 
   // Iterate throuh all the nodes in the default scene
   fastgltf::iterateSceneNodes(
-      *asset, sceneIndex, fastgltf::math::fmat4x4(), [&](fastgltf::Node& node, fastgltf::math::fmat4x4) {
+      *asset, sceneIndex, fastgltf::math::fmat4x4(), [&](fastgltf::Node& node, fastgltf::math::fmat4x4 localTransform) {
         if (!node.meshIndex.has_value()) return;
 
         // Get the mesh in the node
         const fastgltf::Mesh& mesh = asset->meshes[*node.meshIndex];
 
         // Get the local transform of the node
-        const fastgltf::math::fmat4x4 localTransform = fastgltf::getTransformMatrix(node);
-        glm::mat4 glmTransform(1.0);
-        for (int column = 0; column < 4; column++) {
-          for (int row = 0; row < 4; row++) {
-            glmTransform[column][row] = static_cast<float>(localTransform[column][row]);
-          }
-        }
+        glm::mat4 glmTransform = glm::make_mat4(localTransform.data());
 
         // Iterate throuh all the primitives in teh mesh
         for (const fastgltf::Primitive& primitive : mesh.primitives) {
@@ -130,7 +124,9 @@ int main(void) {
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
 
+    gl::stopwatch modelLoadingTime;
     std::vector<submesh> meshes = loadModel("assets/models/DamagedHelmet.glb").value();
+    SPDLOG_INFO("Model loading took {}s", modelLoadingTime.get());
 
     glm::mat4 modelMatrix(1.0f);
     gl::buffer modelMatrixBuffer;
