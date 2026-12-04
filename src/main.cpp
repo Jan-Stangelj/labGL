@@ -20,15 +20,15 @@
 namespace gl {
 
 struct vertex {
-  glm::vec3 position;
-  glm::vec2 uv;
+  glm::vec3 position = glm::vec3(0.0f);
+  glm::vec2 uv = glm::vec3(0.0f);
 };
 
 struct primitive {
-  std::vector<vertex> vertices;
   gl::buffer vertexBuffer;
-  std::vector<std::uint32_t> indices;
   gl::buffer indexBuffer;
+
+  std::uint32_t indices = 0;
 
   GLenum type = GL_TRIANGLES;
 };
@@ -36,7 +36,7 @@ struct mesh {
   std::vector<primitive> primitives;
 };
 struct node {
-  std::uint32_t meshIndex;
+  std::uint32_t meshIndex = 0;
   glm::mat4 nodeModelTransform = glm::mat4(1.0f);
 };
 struct model {
@@ -50,7 +50,13 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
 
   fastgltf::Parser parser;
 
+  // Memory mapping is faster but also consumes more memory,if not available fall back to standard path
+#if FASTGLTF_HAS_MEMORY_MAPPED_FILE
+  auto data = fastgltf::MappedGltfFile::FromPath(path);
+#else
   auto data = fastgltf::GltfDataBuffer::FromPath(path);
+#endif
+
   if (data.error() != fastgltf::Error::None) {
     SPDLOG_WARN("failed to read glTF file located at {}, aborting", path.string());
     return std::nullopt;
@@ -89,10 +95,11 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
       auto position = primitive.findAttribute("POSITION");
       if (position == primitive.attributes.end()) continue;
       const fastgltf::Accessor& positionAccessor = asset->accessors[position->accessorIndex];
-      primitiveOut.vertices.reserve(positionAccessor.count);
+      std::vector<gl::vertex> vertices;
+      vertices.reserve(positionAccessor.count);
 
       fastgltf::iterateAccessor<fastgltf::math::fvec3>(asset.get(), positionAccessor, [&](fastgltf::math::fvec3 p) {
-        primitiveOut.vertices.push_back({{p.x(), p.y(), p.z()}, {0.0f, 0.0f}});
+        vertices.push_back({{p.x(), p.y(), p.z()}, {0.0f, 0.0f}});
       });
 
       // And the UV's
@@ -102,24 +109,26 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
 
         std::size_t uvIndex = 0;
         fastgltf::iterateAccessor<fastgltf::math::fvec2>(asset.get(), uvAccessor, [&](fastgltf::math::fvec2 t) {
-          if (uvIndex < primitiveOut.vertices.size()) primitiveOut.vertices.at(uvIndex).uv = glm::vec2(t.x(), t.y());
+          if (uvIndex < vertices.size()) vertices.at(uvIndex).uv = glm::vec2(t.x(), t.y());
           uvIndex++;
         });
       }
 
       // Try to get the mesh indices, if not present they are generated manually (0, 1, 2, 3, 4, 5, ...)
+      std::vector<std::uint32_t> indices;
       if (primitive.indicesAccessor.has_value()) {
         const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];
-        primitiveOut.indices.reserve(indexAccessor.count);
+        indices.reserve(indexAccessor.count);
         fastgltf::iterateAccessor<std::uint32_t>(asset.get(), indexAccessor,
-                                                 [&](std::uint32_t index) { primitiveOut.indices.push_back(index); });
+                                                 [&](std::uint32_t index) { indices.push_back(index); });
       } else {
-        primitiveOut.indices.reserve(primitiveOut.vertices.size());
-        for (std::uint32_t i = 0; i < primitiveOut.vertices.size(); i++) primitiveOut.indices.push_back(i);
+        indices.reserve(vertices.size());
+        for (std::uint32_t i = 0; i < vertices.size(); i++) indices.push_back(i);
       }
 
-      primitiveOut.vertexBuffer.create(primitiveOut.vertices.size() * sizeof(gl::vertex), primitiveOut.vertices.data());
-      primitiveOut.indexBuffer.create(primitiveOut.indices.size() * sizeof(std::uint32_t), primitiveOut.indices.data());
+      primitiveOut.vertexBuffer.create(vertices.size() * sizeof(gl::vertex), vertices.data());
+      primitiveOut.indexBuffer.create(indices.size() * sizeof(std::uint32_t), indices.data());
+      primitiveOut.indices = indices.size();
 
       meshOut.primitives.push_back(std::move(primitiveOut));
     }
@@ -128,22 +137,21 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
   }
 
   // Iterate throuh all the nodes in the default scene
-  fastgltf::iterateSceneNodes(
-      *asset, sceneIndex, fastgltf::math::fmat4x4(), [&](fastgltf::Node& node, fastgltf::math::fmat4x4 nodeModelTransform) {
-        if (!node.meshIndex.has_value()) return;
+  fastgltf::iterateSceneNodes(*asset, sceneIndex, fastgltf::math::fmat4x4(),
+                              [&](fastgltf::Node& node, fastgltf::math::fmat4x4 nodeModelTransform) {
+                                if (!node.meshIndex.has_value()) return;
 
-	gl::node nodeOut;
+                                gl::node nodeOut;
 
-        // Get the local transform of the node
-        nodeOut.nodeModelTransform = glm::make_mat4(nodeModelTransform.data());
-	
-	// Get the index of the mesh
-	nodeOut.meshIndex = node.meshIndex.value();
-        
-	modelOut.nodes.push_back(std::move(nodeOut));
+                                // Get the local transform of the node
+                                nodeOut.nodeModelTransform = glm::make_mat4(nodeModelTransform.data());
 
-      });
-  
+                                // Get the index of the mesh
+                                nodeOut.meshIndex = node.meshIndex.value();
+
+                                modelOut.nodes.push_back(std::move(nodeOut));
+                              });
+
   return modelOut;
 }
 
@@ -215,13 +223,13 @@ int main(void) {
         modelMatrixBuffer.write(0, sizeof(glm::mat4), &localTransform);
         modelMatrixBuffer.bind(gl::bufferTarget::UNIFORM_BUFFER, 1);
 
-	const gl::mesh& mesh = model.meshes.at(node.meshIndex);
+        const gl::mesh& mesh = model.meshes.at(node.meshIndex);
 
-	for (const gl::primitive& primitive : mesh.primitives) {
-	  primitive.vertexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 0);
-	  primitive.indexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 1);
-	  glDrawArrays(primitive.type, 0, primitive.indices.size());
-	}
+        for (const gl::primitive& primitive : mesh.primitives) {
+          primitive.vertexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 0);
+          primitive.indexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 1);
+          glDrawArrays(primitive.type, 0, primitive.indices);
+        }
       }
 
       window.swapBuffers();
