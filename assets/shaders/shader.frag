@@ -1,9 +1,12 @@
 #version 460 core
 
-layout(location = 0) in vec2 uv;
+layout(location = 0) in vec2 uvIn;
 
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 colorOut;
 
-void main() {
-    color = vec4(uv.x, uv.y, 0.0, 0.0);
+layout(binding = 0) uniform sampler2D albedoTexture;
+
+void main() {  
+  vec3 color = pow(texture(albedoTexture, uvIn).rgb, vec3(1.0/2.2));
+  colorOut = vec4(color.rgb, 1.0);
 }

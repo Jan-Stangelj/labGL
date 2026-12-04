@@ -174,6 +174,12 @@ int main(void) {
     gl::model model = loadModel("assets/models/DamagedHelmet.glb").value();
     SPDLOG_INFO("loading {} submeshes took {}s", model.meshes.size(), modelLoadingTime.get());
 
+    gl::texture2d texture;
+    texture.createFromFile("assets/textures/red_brick.png", GL_SRGB8_ALPHA8, true);
+    texture.generateMipmaps();
+
+    gl::sampler sampler;
+
     glm::mat4 modelMatrix(1.0f);
     gl::buffer modelMatrixBuffer;
     modelMatrixBuffer.create(sizeof(glm::mat4), &modelMatrix);
@@ -226,6 +232,9 @@ int main(void) {
         const gl::mesh& mesh = model.meshes.at(node.meshIndex);
 
         for (const gl::primitive& primitive : mesh.primitives) {
+	  texture.bind(0);
+	  sampler.bind(0);
+
           primitive.vertexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 0);
           primitive.indexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 1);
           glDrawArrays(primitive.type, 0, primitive.indices);
