@@ -86,15 +86,15 @@ bool gl::texture2d::createFromFile(const std::filesystem::path& file, GLenum int
   else
     data = stbi_load(file.c_str(), &w, &h, &n, 0);
 
-  if (n < 1 || n > 4) {
-    SPDLOG_ERROR("unsupported channel count {}", n);
-    stbi_image_free(data);
-    return false;
-  }
-
   if (data == nullptr) {
     [[maybe_unused]] const char* reason = stbi_failure_reason();
     SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file.string(), reason != nullptr ? reason : "unknown");
+    return false;
+  }
+
+  if (n < 1 || n > 4) {
+    SPDLOG_ERROR("unsupported channel count {}", n);
+    stbi_image_free(data);
     return false;
   }
 
@@ -113,8 +113,7 @@ bool gl::texture2d::createFromFile(const std::filesystem::path& file, GLenum int
   return true;
 }
 
-bool gl::texture2d::createFromFileBytes(const unsigned char* file, int length, GLenum internalFormat,
-                                         bool mipmapping) {
+bool gl::texture2d::createFromFileBytes(const unsigned char* file, int length, GLenum internalFormat, bool mipmapping) {
   stbi_set_flip_vertically_on_load(true);
 
   void* data = nullptr;
@@ -128,15 +127,15 @@ bool gl::texture2d::createFromFileBytes(const unsigned char* file, int length, G
   else
     data = stbi_load_from_memory(file, length, &w, &h, &n, 0);
 
-  if (n < 1 || n > 4) {
-    SPDLOG_ERROR("unsupported channel count {}", n);
-    stbi_image_free(data);
-    return false;
-  }
-
   if (data == nullptr) {
     [[maybe_unused]] const char* reason = stbi_failure_reason();
     SPDLOG_ERROR("stbi_load failed for image created from bytes: {}", reason != nullptr ? reason : "unknown");
+    return false;
+  }
+
+  if (n < 1 || n > 4) {
+    SPDLOG_ERROR("unsupported channel count {}", n);
+    stbi_image_free(data);
     return false;
   }
 
@@ -161,6 +160,7 @@ bool gl::texture2d::loadData(GLenum dataFormat, GLenum dataType, const void* dat
     return false;
   }
 
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTextureSubImage2D(m_id, 0, 0, 0, m_width, m_height, dataFormat, dataType, data);
   return true;
 }

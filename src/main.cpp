@@ -21,14 +21,24 @@ namespace gl {
 
 struct vertex {
   glm::vec3 position = glm::vec3(0.0f);
-  glm::vec2 uv = glm::vec3(0.0f);
+  glm::vec2 uv = glm::vec2(0.0f);
 };
+struct texture {
+  std::uint32_t imageIndex = 0;
+  std::uint32_t samplerIndex = 0;
+};
+struct material {
+  std::optional<std::uint32_t> albedoTextureIndex = std::nullopt;
 
+  glm::vec4 albedo = glm::vec4(1.0f);
+};
 struct primitive {
   gl::buffer vertexBuffer;
   gl::buffer indexBuffer;
 
-  std::uint32_t indices = 0;
+  std::uint32_t indexCount = 0;
+
+  std::optional<std::uint32_t> materialIndex = std::nullopt;
 
   GLenum type = GL_TRIANGLES;
 };
@@ -40,6 +50,10 @@ struct node {
   glm::mat4 nodeModelTransform = glm::mat4(1.0f);
 };
 struct model {
+  std::vector<gl::texture2d> images;
+  std::vector<gl::sampler> samplers;
+  std::vector<gl::texture> textures;
+  std::vector<material> materials;
   std::vector<mesh> meshes;
   std::vector<node> nodes;
 };
@@ -77,6 +91,16 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
   if (sceneIndex >= asset->scenes.size()) {
     SPDLOG_WARN("default scene index is invalid for glTF file located at {}, aborting", path.string());
     return std::nullopt;
+  }
+
+  // Iterate throuh all the materials in the model and load them
+  modelOut.materials.reserve(asset->materials.size());
+  for (const fastgltf::Material& material : asset->materials) {
+    gl::material materialOut;
+
+    materialOut.albedo = glm::make_vec4(material.pbrData.baseColorFactor.data());
+
+    modelOut.materials.push_back(std::move(materialOut));
   }
 
   // Iterate throuh all the meshes in the model and load them
@@ -128,7 +152,9 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
 
       primitiveOut.vertexBuffer.create(vertices.size() * sizeof(gl::vertex), vertices.data());
       primitiveOut.indexBuffer.create(indices.size() * sizeof(std::uint32_t), indices.data());
-      primitiveOut.indices = indices.size();
+      primitiveOut.indexCount = indices.size();
+
+      if (primitive.materialIndex.has_value()) primitiveOut.materialIndex = primitive.materialIndex.value_or(0);
 
       meshOut.primitives.push_back(std::move(primitiveOut));
     }
@@ -143,7 +169,6 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
 
                                 gl::node nodeOut;
 
-                                // Get the local transform of the node
                                 nodeOut.nodeModelTransform = glm::make_mat4(nodeModelTransform.data());
 
                                 // Get the index of the mesh
@@ -172,7 +197,7 @@ int main(void) {
 
     gl::stopwatch modelLoadingTime;
     gl::model model = loadModel("assets/models/DamagedHelmet.glb").value();
-    SPDLOG_INFO("loading {} submeshes took {}s", model.meshes.size(), modelLoadingTime.get());
+    SPDLOG_INFO("loading {} meshes took {}s", model.meshes.size(), modelLoadingTime.get());
 
     gl::texture2d texture;
     texture.createFromFile("assets/textures/red_brick.png", GL_SRGB8_ALPHA8, true);
@@ -225,19 +250,19 @@ int main(void) {
       for (const gl::node& node : model.nodes) {
         simpleShader.use();
 
-        glm::mat4 localTransform = node.nodeModelTransform * modelMatrix;
+        glm::mat4 localTransform = modelMatrix * node.nodeModelTransform;
         modelMatrixBuffer.write(0, sizeof(glm::mat4), &localTransform);
         modelMatrixBuffer.bind(gl::bufferTarget::UNIFORM_BUFFER, 1);
 
         const gl::mesh& mesh = model.meshes.at(node.meshIndex);
 
         for (const gl::primitive& primitive : mesh.primitives) {
-	  texture.bind(0);
-	  sampler.bind(0);
+          texture.bind(0);
+          sampler.bind(0);
 
           primitive.vertexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 0);
           primitive.indexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 1);
-          glDrawArrays(primitive.type, 0, primitive.indices);
+          glDrawArrays(primitive.type, 0, primitive.indexCount);
         }
       }
 
