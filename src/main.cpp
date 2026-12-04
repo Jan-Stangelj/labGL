@@ -23,14 +23,12 @@ struct vertex {
   glm::vec3 position = glm::vec3(0.0f);
   glm::vec2 uv = glm::vec2(0.0f);
 };
-struct texture {
-  std::uint32_t imageIndex = 0;
-  std::uint32_t samplerIndex = 0;
-};
 struct material {
-  std::optional<std::uint32_t> albedoTextureIndex = std::nullopt;
+  std::optional<gl::texture2d> albedoTexture = std::nullopt;
 
   glm::vec4 albedo = glm::vec4(1.0f);
+
+  gl::buffer materialUniform;
 };
 struct primitive {
   gl::buffer vertexBuffer;
@@ -50,14 +48,41 @@ struct node {
   glm::mat4 nodeModelTransform = glm::mat4(1.0f);
 };
 struct model {
-  std::vector<gl::texture2d> images;
-  std::vector<gl::sampler> samplers;
-  std::vector<gl::texture> textures;
   std::vector<material> materials;
   std::vector<mesh> meshes;
   std::vector<node> nodes;
 };
 }  // namespace gl
+
+namespace {
+std::span<const std::byte> bufferBytes(const fastgltf::Buffer& buffer) {
+  return std::visit(
+      fastgltf::visitor{
+          [](const fastgltf::sources::Array& a) { return std::span<const std::byte>(a.bytes.data(), a.bytes.size()); },
+          [](const fastgltf::sources::ByteView& b) { return b.bytes; },
+          [](const fastgltf::sources::Vector& v) { return std::span<const std::byte>(v.bytes.data(), v.bytes.size()); },
+          [](const auto&) -> std::span<const std::byte> { return {}; }},
+      buffer.data);
+}
+
+std::span<const std::byte> imageBytes(const fastgltf::Asset& asset, const fastgltf::Image& image) {
+  return std::visit(
+      fastgltf::visitor{
+          [&](const fastgltf::sources::BufferView& s) -> std::span<const std::byte> {
+            if (s.bufferViewIndex >= asset.bufferViews.size()) return {};
+            const auto& view = asset.bufferViews[s.bufferViewIndex];
+            if (view.bufferIndex >= asset.buffers.size()) return {};
+            const auto bytes = bufferBytes(asset.buffers[view.bufferIndex]);
+            if (view.byteOffset + view.byteLength > bytes.size()) return {};
+            return bytes.subspan(view.byteOffset, view.byteLength);
+          },
+          [](const fastgltf::sources::Array& a) { return std::span<const std::byte>(a.bytes.data(), a.bytes.size()); },
+          [](const fastgltf::sources::ByteView& b) { return b.bytes; },
+          [](const fastgltf::sources::Vector& v) { return std::span<const std::byte>(v.bytes.data(), v.bytes.size()); },
+          [](const auto&) -> std::span<const std::byte> { return {}; }},
+      image.data);
+}
+}  // namespace
 
 std::optional<gl::model> loadModel(const std::filesystem::path& path) {
   gl::model modelOut;
@@ -99,6 +124,35 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
     gl::material materialOut;
 
     materialOut.albedo = glm::make_vec4(material.pbrData.baseColorFactor.data());
+
+    if (material.pbrData.baseColorTexture.has_value()) {
+      const std::size_t textureIndex = material.pbrData.baseColorTexture->textureIndex;
+      const fastgltf::Texture& gltfTexture = asset->textures[textureIndex];
+
+      if (gltfTexture.imageIndex.has_value()) {
+        const auto bytes = imageBytes(*asset, asset->images[*gltfTexture.imageIndex]);
+
+        if (!bytes.empty()) {
+          materialOut.albedoTexture.emplace();
+
+          const auto* pixels = reinterpret_cast<const unsigned char*>(bytes.data());
+          if (materialOut.albedoTexture->createFromFileBytes(pixels, bytes.size(), GL_SRGB8_ALPHA8, true))
+            materialOut.albedoTexture->generateMipmaps();
+          else
+            materialOut.albedoTexture.reset();
+        }
+      }
+    }
+
+    struct materialUniform {
+      glm::vec4 albedo = glm::vec4(0.0f);
+      std::uint32_t flags = 0;
+      std::uint32_t pad[3] = {0, 0, 0};
+    };
+    materialUniform temp;
+    temp.albedo = materialOut.albedo;
+    temp.flags = static_cast<std::uint32_t>(materialOut.albedoTexture.has_value());
+    materialOut.materialUniform.create(sizeof(materialUniform), &temp);
 
     modelOut.materials.push_back(std::move(materialOut));
   }
@@ -199,9 +253,9 @@ int main(void) {
     gl::model model = loadModel("assets/models/DamagedHelmet.glb").value();
     SPDLOG_INFO("loading {} meshes took {}s", model.meshes.size(), modelLoadingTime.get());
 
-    gl::texture2d texture;
-    texture.createFromFile("assets/textures/red_brick.png", GL_SRGB8_ALPHA8, true);
-    texture.generateMipmaps();
+    gl::material nullMaterial;
+    float data[8] = {1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    nullMaterial.materialUniform.create(sizeof(data), data);
 
     gl::sampler sampler;
 
@@ -257,8 +311,15 @@ int main(void) {
         const gl::mesh& mesh = model.meshes.at(node.meshIndex);
 
         for (const gl::primitive& primitive : mesh.primitives) {
-          texture.bind(0);
           sampler.bind(0);
+
+          if (primitive.materialIndex.has_value()) {
+            if (model.materials.at(primitive.materialIndex.value()).albedoTexture.has_value())
+              model.materials.at(primitive.materialIndex.value()).albedoTexture.value().bind(0);
+            model.materials.at(primitive.materialIndex.value()).materialUniform.bind(gl::bufferTarget::UNIFORM_BUFFER, 2);
+          } else {
+            nullMaterial.materialUniform.bind(gl::bufferTarget::UNIFORM_BUFFER, 2);
+          }
 
           primitive.vertexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 0);
           primitive.indexBuffer.bind(gl::bufferTarget::SHADER_STORAGE_BUFFER, 1);

@@ -7,7 +7,8 @@ Main:
 - ~~anisotropy option in sampler~~
 - ~~sampler parameter editing~~
 - ~~texture2d bindless~~ Not implimented cz renderdoc strait up refuses to launch it if bindless textures are used.
-- model loading
+- ~~model loading~~
+- cleanup from model loading, abstract it, check all error paths and report them, go thru the whole repo again?
 - framebuffer
 - compute shaders
 
