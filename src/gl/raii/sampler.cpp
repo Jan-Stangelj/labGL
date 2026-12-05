@@ -57,13 +57,13 @@ void gl::sampler::setFilter(samplerFilter filter) {
     SPDLOG_WARN("sampler::setFilter called without a sampler");
     return;
   }
-  if (filter == BILINEAR) {
+  if (filter == gl::samplerFilter::BILINEAR) {
     glSamplerParameteri(m_id, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glSamplerParameteri(m_id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  } else if (filter == TRILINEAR) {
+  } else if (filter == gl::samplerFilter::TRILINEAR) {
     glSamplerParameteri(m_id, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glSamplerParameteri(m_id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  } else if (filter == ANISOTROPIC) {
+  } else if (filter == gl::samplerFilter::ANISOTROPIC) {
     glSamplerParameteri(m_id, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glSamplerParameteri(m_id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     setAnisotropy(16.0f);

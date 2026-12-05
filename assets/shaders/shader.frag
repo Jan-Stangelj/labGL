@@ -12,7 +12,8 @@ layout(binding = 0) uniform sampler2D albedoTexture;
 layout(location = 0) out vec4 colorOut;
 
 void main() {  
-  vec3 color = albedo.rgb;
-  if (flags == 1u) color *= texture(albedoTexture, uvIn).rgb;
+  vec4 color = albedo;
+  if (flags == 1u) color *= texture(albedoTexture, uvIn);
+  if (color.a < 0.5) discard;
   colorOut = vec4(pow(color.rgb, vec3(1.0/2.2)), 1.0);
 }

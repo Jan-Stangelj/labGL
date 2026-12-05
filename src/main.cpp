@@ -15,7 +15,6 @@
 #include "glm/ext.hpp"
 #include "glm/glm.hpp"
 #include "spdlog/spdlog.h"
-#include "stb/stb_image.h"
 
 namespace gl {
 
@@ -26,7 +25,9 @@ struct vertex {
 struct material {
   std::optional<gl::texture2d> albedoTexture = std::nullopt;
 
-  glm::vec4 albedo = glm::vec4(1.0f);
+  glm::vec4 albedoFactor = glm::vec4(1.0f);
+
+  bool doubleSided = false;
 
   gl::buffer materialUniform;
 };
@@ -89,7 +90,7 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
 
   fastgltf::Parser parser;
 
-  // Memory mapping is faster but also consumes more memory,if not available fall back to standard path
+  // Memory mapping is faster but also consumes more memory, if not available fall back to standard path
 #if FASTGLTF_HAS_MEMORY_MAPPED_FILE
   auto data = fastgltf::MappedGltfFile::FromPath(path);
 #else
@@ -97,60 +98,64 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
 #endif
 
   if (data.error() != fastgltf::Error::None) {
-    SPDLOG_WARN("failed to read glTF file located at {}, aborting", path.string());
+    SPDLOG_WARN("failed to read glTF file located at {}, aborting: {}", path.string(),
+                fastgltf::getErrorMessage(data.error()));
     return std::nullopt;
   }
 
   auto asset = parser.loadGltf(data.get(), path.parent_path(),
                                fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages);
   if (asset.error() != fastgltf::Error::None) {
-    SPDLOG_WARN("failed to parse glTF file located at {}, aborting", path.string());
+    SPDLOG_WARN("failed to parse glTF file located at {}, aborting: {}", path.string(),
+                fastgltf::getErrorMessage(asset.error()));
+    return std::nullopt;
+  }
+
+  fastgltf::Error validationError = fastgltf::validate(asset.get());
+  if (validationError != fastgltf::Error::None) {
+    SPDLOG_WARN("glTF file located at {} is not valid: {}", path.string(), fastgltf::getErrorMessage(validationError));
     return std::nullopt;
   }
 
   if (asset->scenes.empty()) {
-    SPDLOG_WARN("{} glTF file contains no scenes, aborting", path.string());
+    SPDLOG_WARN("glTF file located at {} contains no scenes, aborting", path.string());
     return std::nullopt;
   }
   const std::size_t sceneIndex = asset->defaultScene.value_or(0);
-  if (sceneIndex >= asset->scenes.size()) {
-    SPDLOG_WARN("default scene index is invalid for glTF file located at {}, aborting", path.string());
-    return std::nullopt;
-  }
 
   // Iterate throuh all the materials in the model and load them
   modelOut.materials.reserve(asset->materials.size());
   for (const fastgltf::Material& material : asset->materials) {
     gl::material materialOut;
 
-    materialOut.albedo = glm::make_vec4(material.pbrData.baseColorFactor.data());
+    materialOut.albedoFactor = glm::make_vec4(material.pbrData.baseColorFactor.data());
+
+    materialOut.doubleSided = material.doubleSided;
 
     if (material.pbrData.baseColorTexture.has_value()) {
       const std::size_t textureIndex = material.pbrData.baseColorTexture->textureIndex;
       const fastgltf::Texture& gltfTexture = asset->textures[textureIndex];
 
-      if (gltfTexture.imageIndex.has_value()) {
-        const auto bytes = imageBytes(*asset, asset->images[*gltfTexture.imageIndex]);
+      const auto bytes = imageBytes(*asset, asset->images[*gltfTexture.imageIndex]);
 
-        if (!bytes.empty()) {
-          materialOut.albedoTexture.emplace();
+      if (!bytes.empty()) {
+        materialOut.albedoTexture.emplace();
 
-          const auto* pixels = reinterpret_cast<const unsigned char*>(bytes.data());
-          if (materialOut.albedoTexture->createFromFileBytes(pixels, bytes.size(), GL_SRGB8_ALPHA8, true))
-            materialOut.albedoTexture->generateMipmaps();
-          else
-            materialOut.albedoTexture.reset();
-        }
+        const auto* pixels = reinterpret_cast<const unsigned char*>(bytes.data());
+        if (materialOut.albedoTexture->createFromFileBytes(pixels, bytes.size(), GL_SRGB8_ALPHA8, true))
+          materialOut.albedoTexture->generateMipmaps();
+        else
+          materialOut.albedoTexture.reset();
       }
     }
 
     struct materialUniform {
-      glm::vec4 albedo = glm::vec4(0.0f);
+      glm::vec4 albedo = glm::vec4(1.0f);
       std::uint32_t flags = 0;
       std::uint32_t pad[3] = {0, 0, 0};
     };
     materialUniform temp;
-    temp.albedo = materialOut.albedo;
+    temp.albedo = materialOut.albedoFactor;
     temp.flags = static_cast<std::uint32_t>(materialOut.albedoTexture.has_value());
     materialOut.materialUniform.create(sizeof(materialUniform), &temp);
 
@@ -208,7 +213,7 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
       primitiveOut.indexBuffer.create(indices.size() * sizeof(std::uint32_t), indices.data());
       primitiveOut.indexCount = indices.size();
 
-      if (primitive.materialIndex.has_value()) primitiveOut.materialIndex = primitive.materialIndex.value_or(0);
+      if (primitive.materialIndex.has_value()) primitiveOut.materialIndex = primitive.materialIndex.value();
 
       meshOut.primitives.push_back(std::move(primitiveOut));
     }
@@ -258,6 +263,7 @@ int main(void) {
     nullMaterial.materialUniform.create(sizeof(data), data);
 
     gl::sampler sampler;
+    sampler.bind(0);
 
     glm::mat4 modelMatrix(1.0f);
     gl::buffer modelMatrixBuffer;
@@ -301,9 +307,9 @@ int main(void) {
       glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-      for (const gl::node& node : model.nodes) {
-        simpleShader.use();
+      simpleShader.use();
 
+      for (const gl::node& node : model.nodes) {
         glm::mat4 localTransform = modelMatrix * node.nodeModelTransform;
         modelMatrixBuffer.write(0, sizeof(glm::mat4), &localTransform);
         modelMatrixBuffer.bind(gl::bufferTarget::UNIFORM_BUFFER, 1);
@@ -311,13 +317,19 @@ int main(void) {
         const gl::mesh& mesh = model.meshes.at(node.meshIndex);
 
         for (const gl::primitive& primitive : mesh.primitives) {
-          sampler.bind(0);
-
           if (primitive.materialIndex.has_value()) {
-            if (model.materials.at(primitive.materialIndex.value()).albedoTexture.has_value())
-              model.materials.at(primitive.materialIndex.value()).albedoTexture.value().bind(0);
-            model.materials.at(primitive.materialIndex.value()).materialUniform.bind(gl::bufferTarget::UNIFORM_BUFFER, 2);
+            const gl::material& material = model.materials.at(primitive.materialIndex.value());
+
+            if (material.albedoTexture.has_value()) material.albedoTexture.value().bind(0);
+
+            if (material.doubleSided)
+              glDisable(GL_CULL_FACE);
+            else
+              glEnable(GL_CULL_FACE);
+
+            material.materialUniform.bind(gl::bufferTarget::UNIFORM_BUFFER, 2);
           } else {
+            glEnable(GL_CULL_FACE);
             nullMaterial.materialUniform.bind(gl::bufferTarget::UNIFORM_BUFFER, 2);
           }
 
