@@ -72,10 +72,6 @@ std::span<const std::byte> imageBytes(const fastgltf::Asset& asset, const fastgl
           [&](const fastgltf::sources::BufferView& s) -> std::span<const std::byte> {
             const auto& view = asset.bufferViews[s.bufferViewIndex];
             const auto bytes = bufferBytes(asset.buffers[view.bufferIndex]);
-
-            // Validation checks the bufferView against the declared buffer byteLength, which is not necessarily
-            // the amount of data that was actually loaded, so the view is still bounds checked against that
-            if (view.byteOffset > bytes.size() || view.byteLength > bytes.size() - view.byteOffset) return {};
             return bytes.subspan(view.byteOffset, view.byteLength);
           },
           [](const fastgltf::sources::Array& a) { return std::span<const std::byte>(a.bytes.data(), a.bytes.size()); },
@@ -196,13 +192,6 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
       if (uv != primitive.attributes.end()) {
         const fastgltf::Accessor& uvAccessor = asset->accessors[uv->accessorIndex];
 
-        // All attributes of a primitive are required to have the same element count
-        if (uvAccessor.count != positionAccessor.count) {
-          SPDLOG_WARN("glTF primitive of file located at {} has {} uv coordinates for {} vertices, aborting", path.string(),
-                      uvAccessor.count, positionAccessor.count);
-          return std::nullopt;
-        }
-
         std::size_t uvIndex = 0;
         fastgltf::iterateAccessor<fastgltf::math::fvec2>(
             asset.get(), uvAccessor, [&](fastgltf::math::fvec2 t) { vertices[uvIndex++].uv = glm::vec2(t.x(), t.y()); });
@@ -219,12 +208,6 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
           indices.push_back(index);
           if (index > maxIndex) maxIndex = index;
         });
-
-        if (maxIndex >= vertices.size()) {
-          SPDLOG_WARN("glTF primitive of file located at {} contains an index ({}) outside of its {} vertices, aborting",
-                      path.string(), maxIndex, vertices.size());
-          return std::nullopt;
-        }
       } else {
         indices.reserve(vertices.size());
         for (std::uint32_t i = 0; i < vertices.size(); i++) indices.push_back(i);
