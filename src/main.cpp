@@ -70,8 +70,8 @@ std::span<const std::byte> imageBytes(const fastgltf::Asset& asset, const fastgl
   return std::visit(
       fastgltf::visitor{
           [&](const fastgltf::sources::BufferView& s) -> std::span<const std::byte> {
-            const auto& view = asset.bufferViews[s.bufferViewIndex];
-            const auto bytes = bufferBytes(asset.buffers[view.bufferIndex]);
+            const auto& view = asset.bufferViews.at(s.bufferViewIndex);
+            const auto bytes = bufferBytes(asset.buffers.at(view.bufferIndex));
             return bytes.subspan(view.byteOffset, view.byteLength);
           },
           [](const fastgltf::sources::Array& a) { return std::span<const std::byte>(a.bytes.data(), a.bytes.size()); },
@@ -114,20 +114,20 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
     return std::nullopt;
   }
 
-  if (asset->scenes.empty()) {
+  if (asset.get().scenes.empty()) {
     SPDLOG_WARN("glTF file located at {} contains no scenes, aborting", path.string());
     return std::nullopt;
   }
-  const std::size_t sceneIndex = asset->defaultScene.value_or(0);
-  if (sceneIndex >= asset->scenes.size()) {
+  const std::size_t sceneIndex = asset.get().defaultScene.value_or(0);
+  if (sceneIndex >= asset.get().scenes.size()) {
     SPDLOG_WARN("the default scene index {} is invalid for glTF file located at {} containing {} scenes, aborting",
-                sceneIndex, path.string(), asset->scenes.size());
+                sceneIndex, path.string(), asset.get().scenes.size());
     return std::nullopt;
   }
 
   // Iterate throuh all the materials in the model and load them
-  modelOut.materials.reserve(asset->materials.size());
-  for (const fastgltf::Material& material : asset->materials) {
+  modelOut.materials.reserve(asset.get().materials.size());
+  for (const fastgltf::Material& material : asset.get().materials) {
     gl::material materialOut;
 
     materialOut.albedoFactor = glm::make_vec4(material.pbrData.baseColorFactor.data());
@@ -135,17 +135,17 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
     materialOut.doubleSided = material.doubleSided;
 
     if (material.pbrData.baseColorTexture.has_value()) {
-      const std::size_t textureIndex = material.pbrData.baseColorTexture->textureIndex;
-      const fastgltf::Texture& gltfTexture = asset->textures[textureIndex];
+      const std::size_t textureIndex = material.pbrData.baseColorTexture.value().textureIndex;
+      const fastgltf::Texture& gltfTexture = asset.get().textures.at(textureIndex);
 
-      const auto bytes = imageBytes(*asset, asset->images[*gltfTexture.imageIndex]);
+      const auto bytes = imageBytes(*asset, asset.get().images.at(gltfTexture.imageIndex.value()));
 
       if (!bytes.empty()) {
         materialOut.albedoTexture.emplace();
 
-        const auto* pixels = reinterpret_cast<const unsigned char*>(bytes.data());
-        if (materialOut.albedoTexture->createFromFileBytes(pixels, bytes.size(), GL_SRGB8_ALPHA8, true))
-          materialOut.albedoTexture->generateMipmaps();
+        const unsigned char* pixels = reinterpret_cast<const unsigned char*>(bytes.data());
+        if (materialOut.albedoTexture.value().createFromFileBytes(pixels, bytes.size(), GL_SRGB8_ALPHA8, true))
+          materialOut.albedoTexture.value().generateMipmaps();
         else
           materialOut.albedoTexture.reset();
       }
@@ -165,7 +165,7 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
   }
 
   // Iterate throuh all the meshes in the model and load them
-  modelOut.meshes.reserve(asset->meshes.size());
+  modelOut.meshes.reserve(asset.get().meshes.size());
   for (const fastgltf::Mesh& mesh : asset->meshes) {
     gl::mesh meshOut;
     meshOut.primitives.reserve(mesh.primitives.size());
@@ -179,7 +179,7 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
       // Load the vertex positions
       auto position = primitive.findAttribute("POSITION");
       if (position == primitive.attributes.end()) continue;
-      const fastgltf::Accessor& positionAccessor = asset->accessors[position->accessorIndex];
+      const fastgltf::Accessor& positionAccessor = asset.get().accessors.at(position->accessorIndex);
       std::vector<gl::vertex> vertices;
       vertices.reserve(positionAccessor.count);
 
@@ -190,24 +190,21 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
       // And the UV's
       auto uv = primitive.findAttribute("TEXCOORD_0");
       if (uv != primitive.attributes.end()) {
-        const fastgltf::Accessor& uvAccessor = asset->accessors[uv->accessorIndex];
+        const fastgltf::Accessor& uvAccessor = asset.get().accessors.at(uv->accessorIndex);
 
         std::size_t uvIndex = 0;
         fastgltf::iterateAccessor<fastgltf::math::fvec2>(
-            asset.get(), uvAccessor, [&](fastgltf::math::fvec2 t) { vertices[uvIndex++].uv = glm::vec2(t.x(), t.y()); });
+            asset.get(), uvAccessor, [&](fastgltf::math::fvec2 t) { vertices.at(uvIndex++).uv = glm::vec2(t.x(), t.y()); });
       }
 
       // Try to get the mesh indices, if not present they are generated manually (0, 1, 2, 3, 4, 5, ...)
       std::vector<std::uint32_t> indices;
       if (primitive.indicesAccessor.has_value()) {
-        const fastgltf::Accessor& indexAccessor = asset->accessors[*primitive.indicesAccessor];
+        const fastgltf::Accessor& indexAccessor = asset->accessors.at(primitive.indicesAccessor.value());
 
         indices.reserve(indexAccessor.count);
-        std::uint32_t maxIndex = 0;
-        fastgltf::iterateAccessor<std::uint32_t>(asset.get(), indexAccessor, [&](std::uint32_t index) {
-          indices.push_back(index);
-          if (index > maxIndex) maxIndex = index;
-        });
+        fastgltf::iterateAccessor<std::uint32_t>(asset.get(), indexAccessor,
+                                                 [&](std::uint32_t index) { indices.push_back(index); });
       } else {
         indices.reserve(vertices.size());
         for (std::uint32_t i = 0; i < vertices.size(); i++) indices.push_back(i);
