@@ -15,6 +15,7 @@
 #include "glm/ext.hpp"
 #include "glm/glm.hpp"
 #include "spdlog/spdlog.h"
+#include "stb/stb_image.h"
 
 namespace gl {
 
@@ -143,11 +144,16 @@ std::optional<gl::model> loadModel(const std::filesystem::path& path) {
       if (!bytes.empty()) {
         materialOut.albedoTexture.emplace();
 
-        const unsigned char* pixels = reinterpret_cast<const unsigned char*>(bytes.data());
-        if (materialOut.albedoTexture.value().createFromFileBytes(pixels, bytes.size(), GL_SRGB8_ALPHA8, true))
-          materialOut.albedoTexture.value().generateMipmaps();
-        else
-          materialOut.albedoTexture.reset();
+        int width, height, channels;
+        unsigned char* data = stbi_load_from_memory(reinterpret_cast<const unsigned char*>(bytes.data()),
+                                                    static_cast<int>(bytes.size()), &width, &height, &channels, 0);
+
+        GLenum dataFormatLUT[] = {GL_RGBA, GL_R, GL_RG, GL_RGB, GL_RGBA};
+        materialOut.albedoTexture.value().create(width, height, GL_SRGB8_ALPHA8, true);
+        materialOut.albedoTexture.value().loadData(dataFormatLUT[channels], GL_UNSIGNED_BYTE, data);
+	materialOut.albedoTexture.value().generateMipmaps();
+
+        stbi_image_free(data);
       }
     }
 

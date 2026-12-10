@@ -1,10 +1,8 @@
 #include "gl/raii/texture.hpp"
 
-#include <array>
 #include <cmath>
 
 #include "spdlog/spdlog.h"
-#include "stb/stb_image.h"
 
 gl::texture2d::~texture2d() {
   if (m_id != 0) glDeleteTextures(1, &m_id);
@@ -69,84 +67,6 @@ bool gl::texture2d::create(GLsizei width, GLsizei height, GLenum internalFormat,
   m_height = height;
   m_mips = mips;
 
-  return true;
-}
-
-bool gl::texture2d::createFromFile(const std::filesystem::path& file, GLenum internalFormat, bool mipmapping) {
-  void* data = nullptr;
-  bool hdr = stbi_is_hdr(file.c_str());
-  GLenum dataType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
-
-  int w, h, n;
-  w = h = n = 0;
-  if (hdr)
-    data = stbi_loadf(file.c_str(), &w, &h, &n, 0);
-  else
-    data = stbi_load(file.c_str(), &w, &h, &n, 0);
-
-  if (data == nullptr) {
-    [[maybe_unused]] const char* reason = stbi_failure_reason();
-    SPDLOG_ERROR("stbi_load failed for \"{}\": {}", file.string(), reason != nullptr ? reason : "unknown");
-    return false;
-  }
-
-  if (n < 1 || n > 4) {
-    SPDLOG_ERROR("unsupported channel count {}", n);
-    stbi_image_free(data);
-    return false;
-  }
-
-  if (create(w, h, internalFormat, mipmapping) == false) {
-    stbi_image_free(data);
-    return false;
-  }
-
-  std::array<GLenum, 5> dataFormatLUT = {GL_RGBA, GL_R, GL_RG, GL_RGB, GL_RGBA};
-  if (loadData(dataFormatLUT.at(n), dataType, data) == false) {
-    stbi_image_free(data);
-    return false;
-  }
-
-  stbi_image_free(data);
-  return true;
-}
-
-bool gl::texture2d::createFromFileBytes(const unsigned char* file, int length, GLenum internalFormat, bool mipmapping) {
-  void* data = nullptr;
-  bool hdr = stbi_is_hdr_from_memory(file, length);
-  GLenum dataType = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
-
-  int w, h, n;
-  w = h = n = 0;
-  if (hdr)
-    data = stbi_loadf_from_memory(file, length, &w, &h, &n, 0);
-  else
-    data = stbi_load_from_memory(file, length, &w, &h, &n, 0);
-
-  if (data == nullptr) {
-    [[maybe_unused]] const char* reason = stbi_failure_reason();
-    SPDLOG_ERROR("stbi_load failed for image created from bytes: {}", reason != nullptr ? reason : "unknown");
-    return false;
-  }
-
-  if (n < 1 || n > 4) {
-    SPDLOG_ERROR("unsupported channel count {}", n);
-    stbi_image_free(data);
-    return false;
-  }
-
-  if (create(w, h, internalFormat, mipmapping) == false) {
-    stbi_image_free(data);
-    return false;
-  }
-
-  std::array<GLenum, 5> dataFormatLUT = {GL_RGBA, GL_R, GL_RG, GL_RGB, GL_RGBA};
-  if (loadData(dataFormatLUT.at(n), dataType, data) == false) {
-    stbi_image_free(data);
-    return false;
-  }
-
-  stbi_image_free(data);
   return true;
 }
 

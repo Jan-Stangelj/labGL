@@ -9,8 +9,12 @@ Main:
 - ~~texture2d bindless~~ Not implimented cz renderdoc strait up refuses to launch it if bindless textures are used.
 - ~~model loading~~
 - cleanup from model loading, abstract it, check all error paths and report them, go thru the whole repo again?
+- KTX2 support
+- scene class
 - framebuffer
 - compute shaders
+- Indirect rendering
+- Multi-threaded model loading
 
 Misc (in no order):
 - resizable viewport
