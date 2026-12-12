@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <optional>
 
 #include "gl/raii/buffer.hpp"
@@ -40,7 +41,7 @@ struct node {
 
 class model {
  public:
-  model() = default;
+  model();
   ~model() = default;
 
   model(const model&) = delete;
@@ -49,12 +50,20 @@ class model {
   model(model&& other) noexcept;
   model& operator=(model&& other) noexcept;
 
-  bool load();
-  void draw();
+  bool load(const std::filesystem::path& path);
+  void draw() const;
+
+  glm::vec3 position = glm::vec3(0.0f);
+  glm::vec3 rotation = glm::vec3(0.0f);  // In degrees
+  glm::vec3 scale = glm::vec3(1.0f);
 
  private:
-  std::vector<material> materials;
-  std::vector<mesh> meshes;
-  std::vector<node> nodes;
+  gl::material m_nullMaterial;
+
+  gl::buffer m_modelMatrixBuffer;
+
+  std::vector<gl::material> m_materials;
+  std::vector<gl::mesh> m_meshes;
+  std::vector<gl::node> m_nodes;
 };
 }  // namespace gl
